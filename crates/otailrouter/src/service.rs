@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 
 /// Embedded reference server unit.
 pub const SERVER_UNIT_TEMPLATE: &str =
@@ -83,11 +83,13 @@ fn install_unit(
     _config: &Path,
     _unit: &str,
 ) -> Result<()> {
-    bail!("systemd service installation is only supported on Linux")
+    anyhow::bail!("systemd service installation is only supported on Linux")
 }
 
 #[cfg(target_os = "linux")]
 fn uninstall_unit(unit_path: &str, unit: &str) -> Result<()> {
+    use anyhow::Context;
+
     use otr_net::run_command;
 
     let _ = run_command("systemctl", &["disable", "--now", unit]);
@@ -102,5 +104,5 @@ fn uninstall_unit(unit_path: &str, unit: &str) -> Result<()> {
 
 #[cfg(not(target_os = "linux"))]
 fn uninstall_unit(_unit_path: &str, _unit: &str) -> Result<()> {
-    bail!("systemd service removal is only supported on Linux")
+    anyhow::bail!("systemd service removal is only supported on Linux")
 }
