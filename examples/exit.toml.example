@@ -1,0 +1,26 @@
+# otailrouter exit-node configuration.
+#
+# `otailrouter join <server> --token <token>` writes this file for you with mode
+# 0600. This example documents the format for manual or scripted setups.
+
+# Server endpoint, `host:port` or a literal `ip:port`.
+server = "203.0.113.10:4433"
+
+# Join token minted on the server with `otailrouter server token show`.
+token = "otr_REPLACE_WITH_THE_SERVER_TOKEN"
+
+# TUN interface name and local tunnel IP. Both the IP and the MTU below are
+# overridden by the values the server assigns during the handshake.
+iface = "otail0"
+exit_tun_ip = "10.200.0.2"
+mtu = 1380
+
+# Egress interface used for NAT/masquerade. Set to "auto" (or omit the field) to
+# detect the interface that owns the default route.
+egress_iface = "auto"
+
+# Unix socket used by `otailrouter exit status`.
+socket_path = "/run/otailrouter/exit.sock"
+
+# How often to emit throughput telemetry to the journal, in seconds.
+telemetry_interval_secs = 60

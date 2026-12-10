@@ -1,0 +1,32 @@
+[package]
+name = "otailrouter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "High-performance Layer-3 IP tunnel over TLS 1.3 / QUIC."
+
+[[bin]]
+name = "otailrouter"
+path = "src/main.rs"
+
+[dependencies]
+otr-proto = { path = "../otr-proto" }
+otr-crypto = { path = "../otr-crypto" }
+otr-net = { path = "../otr-net" }
+otr-ipc = { path = "../otr-ipc" }
+tokio = { workspace = true }
+quinn = { workspace = true }
+rustls = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+clap = { workspace = true }
+log = { workspace = true }
+anyhow = { workspace = true }
+bytes = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+socket2 = { workspace = true }

@@ -1,0 +1,8 @@
+/target
+/dist
+**/*.rs.bk
+*.sock
+.git
+.gitignore
+.github
+.DS_Store

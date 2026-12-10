@@ -1,0 +1,27 @@
+# otailrouter server configuration.
+#
+# Copy to /etc/otailrouter/server.toml and adjust. Every value below matches the
+# built-in default, so an empty file behaves the same as this example.
+
+# UDP address the QUIC/TLS 1.3 endpoint listens on.
+listen = "0.0.0.0:4433"
+
+# TUN interface name and the point-to-point subnet shared with the exit node.
+iface = "otail0"
+cidr = "10.200.0.1/30"
+server_tun_ip = "10.200.0.1"
+exit_tun_ip = "10.200.0.2"
+
+# Interface MTU. 1380 leaves headroom for IPv6/IPv4 + UDP + QUIC headers so the
+# encapsulated packets never fragment on the wire.
+mtu = 1380
+
+# Where the join token is stored. Written atomically with mode 0600.
+token_file = "/var/lib/otailrouter/token.json"
+
+# Unix socket used by `otailrouter server status` and token reload.
+socket_path = "/run/otailrouter/server.sock"
+
+# How often to emit throughput telemetry to the journal, in seconds. Set to 0 to
+# disable periodic telemetry while keeping the 1s speed estimator for `status`.
+telemetry_interval_secs = 60

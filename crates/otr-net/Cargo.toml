@@ -1,0 +1,16 @@
+[package]
+name = "otr-net"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "TUN device, routing, NAT and forwarding helpers for otailrouter."
+
+[dependencies]
+anyhow = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tokio = { workspace = true }
+libc = { workspace = true }
