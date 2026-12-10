@@ -16,7 +16,8 @@ pub mod tun;
 
 pub use nat::{apply_egress_nat, teardown_egress_nat};
 pub use route::{
-    add_policy_routing, configure_tun, egress_default_iface, enable_ip_forwarding, forwarding_state,
+    add_policy_routing, configure_tun, disable_gateway_redirect, egress_default_iface,
+    enable_gateway_redirect, enable_ip_forwarding, forwarding_state,
 };
 pub use tun::AsyncTun;
 

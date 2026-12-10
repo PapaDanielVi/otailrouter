@@ -84,10 +84,13 @@ async fn run_server_start(args: ServerStartArgs) -> Result<()> {
     if let Some(mtu) = args.mtu {
         server_config.mtu = mtu;
     }
+    if args.redirect_gateway {
+        server_config.redirect_gateway = true;
+    }
 
     tokio::select! {
         result = server::run(server_config) => result,
-        _ = tokio::signal::ctrl_c() => {
+        _ = shutdown_signal() => {
             log::info!("received shutdown signal; stopping the server");
             Ok(())
         }
@@ -109,7 +112,7 @@ async fn run_exit_start(args: ExitStartArgs) -> Result<()> {
     let exit_config = config::load_exit(&path)?;
     tokio::select! {
         result = exit::run(exit_config) => result,
-        _ = tokio::signal::ctrl_c() => {
+        _ = shutdown_signal() => {
             log::info!("received shutdown signal; tearing down NAT and exiting");
             let _ = otr_net::teardown_egress_nat();
             Ok(())
@@ -138,7 +141,7 @@ async fn run_join(args: JoinArgs) -> Result<()> {
     } else {
         tokio::select! {
             result = exit::run(exit_config) => result,
-            _ = tokio::signal::ctrl_c() => {
+            _ = shutdown_signal() => {
                 log::info!("received shutdown signal; tearing down NAT and exiting");
                 let _ = otr_net::teardown_egress_nat();
                 Ok(())
@@ -244,3 +247,30 @@ fn run_leave(args: LeaveArgs) -> Result<()> {
 
 #[allow(dead_code)]
 fn unused_status_args(_args: StatusArgs) {}
+
+/// Resolves when the process receives SIGINT (Ctrl-C) or, on Unix, SIGTERM.
+///
+/// systemd sends SIGTERM on `systemctl stop`, so listening for it lets the
+/// daemons restore routing and NAT state instead of leaving it stranded.
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+
+        match signal(SignalKind::terminate()) {
+            Ok(mut term) => {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {}
+                    _ = term.recv() => {}
+                }
+            }
+            Err(_) => {
+                let _ = tokio::signal::ctrl_c().await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}

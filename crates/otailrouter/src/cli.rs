@@ -94,6 +94,10 @@ pub struct ServerStartArgs {
     /// Override the interface MTU.
     #[arg(long)]
     pub mtu: Option<u16>,
+    /// Redirect the VPS default gateway into the tunnel so all VPS traffic
+    /// egresses through the exit node. Restored automatically on shutdown.
+    #[arg(long)]
+    pub redirect_gateway: bool,
 }
 
 /// Arguments for token operations.

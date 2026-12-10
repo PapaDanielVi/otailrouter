@@ -25,3 +25,10 @@ socket_path = "/run/otailrouter/server.sock"
 # How often to emit throughput telemetry to the journal, in seconds. Set to 0 to
 # disable periodic telemetry while keeping the 1s speed estimator for `status`.
 telemetry_interval_secs = 60
+
+# Route the VPS default gateway into the tunnel so every packet the VPS sends
+# egresses through the exit node's internet connection. The server's own QUIC
+# traffic is kept on the physical uplink via a firewall mark, so the tunnel
+# never loops back into itself. The original routing table is restored when the
+# daemon stops. Requires Linux and CAP_NET_ADMIN.
+redirect_gateway = false

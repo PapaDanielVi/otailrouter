@@ -68,6 +68,112 @@ mod platform {
         Ok(())
     }
 
+    /// Routes the host's default traffic into `iface` while keeping packets that
+    /// carry `mark` on the physical uplink.
+    ///
+    /// Two policy rules are installed: a high-priority rule that sends marked
+    /// packets to the `main` table (the real default gateway), and a lower
+    /// priority catch-all rule that sends everything else to `table`, whose only
+    /// route points at `iface`. The `main` table is never touched, so the change
+    /// is fully reversible by deleting the two rules and flushing `table`.
+    pub fn enable_gateway_redirect(
+        iface: &str,
+        mark: u32,
+        rule_pref: u32,
+        table: u32,
+    ) -> Result<()> {
+        // Start from a clean slate so repeated calls stay idempotent.
+        let _ = disable_gateway_redirect(mark, rule_pref, table);
+
+        let mark_hex = format!("0x{mark:x}");
+        let redirect_pref = rule_pref + 100;
+
+        // Marked server packets keep using the physical uplink (loop prevention).
+        run_command(
+            "ip",
+            &[
+                "rule",
+                "add",
+                "fwmark",
+                &mark_hex,
+                "lookup",
+                "main",
+                "pref",
+                &rule_pref.to_string(),
+            ],
+        )
+        .with_context(|| format!("failed to add the fwmark {mark_hex} bypass rule"))?;
+
+        // The tunnel default route lives in its own isolated table.
+        run_command(
+            "ip",
+            &[
+                "route",
+                "replace",
+                "default",
+                "dev",
+                iface,
+                "table",
+                &table.to_string(),
+            ],
+        )
+        .with_context(|| format!("failed to add the tunnel default route in table {table}"))?;
+
+        // Everything else falls into the tunnel.
+        run_command(
+            "ip",
+            &[
+                "rule",
+                "add",
+                "from",
+                "all",
+                "lookup",
+                &table.to_string(),
+                "pref",
+                &redirect_pref.to_string(),
+            ],
+        )
+        .with_context(|| format!("failed to add the redirect rule for table {table}"))?;
+
+        Ok(())
+    }
+
+    /// Removes the rules and route installed by [`enable_gateway_redirect`].
+    pub fn disable_gateway_redirect(mark: u32, rule_pref: u32, table: u32) -> Result<()> {
+        let mark_hex = format!("0x{mark:x}");
+        let redirect_pref = rule_pref + 100;
+
+        // Best effort: each step is safe to repeat even if a rule is absent.
+        let _ = run_command(
+            "ip",
+            &[
+                "rule",
+                "del",
+                "fwmark",
+                &mark_hex,
+                "lookup",
+                "main",
+                "pref",
+                &rule_pref.to_string(),
+            ],
+        );
+        let _ = run_command(
+            "ip",
+            &[
+                "rule",
+                "del",
+                "from",
+                "all",
+                "lookup",
+                &table.to_string(),
+                "pref",
+                &redirect_pref.to_string(),
+            ],
+        );
+        let _ = run_command("ip", &["route", "flush", "table", &table.to_string()]);
+        Ok(())
+    }
+
     /// Returns the interface carrying the current IPv4 default route.
     pub fn egress_default_iface() -> Result<String> {
         let output = capture_command("ip", &["route", "show", "default"])?;
@@ -141,6 +247,21 @@ mod platform {
         _table: u32,
     ) -> Result<()> {
         bail!("policy routing is only supported on Linux")
+    }
+
+    /// Gateway redirection is only supported on Linux.
+    pub fn enable_gateway_redirect(
+        _iface: &str,
+        _mark: u32,
+        _rule_pref: u32,
+        _table: u32,
+    ) -> Result<()> {
+        bail!("gateway redirection is only supported on Linux")
+    }
+
+    /// Gateway redirection cleanup is only supported on Linux.
+    pub fn disable_gateway_redirect(_mark: u32, _rule_pref: u32, _table: u32) -> Result<()> {
+        bail!("gateway redirection is only supported on Linux")
     }
 
     /// Default interface detection is only supported on Linux.

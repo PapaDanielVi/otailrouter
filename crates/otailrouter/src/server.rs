@@ -2,7 +2,7 @@
 //! datagrams between the local TUN device and the QUIC connection.
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -40,8 +40,79 @@ struct ServerState {
     telemetry: Arc<Telemetry>,
 }
 
+/// Installs the VPS default-gateway redirect for as long as the server runs and
+/// restores the original routing table when it is dropped.
+struct GatewayRedirect {
+    mark: u32,
+    rule_pref: u32,
+    table: u32,
+    state_file: PathBuf,
+}
+
+impl GatewayRedirect {
+    fn enable(iface: &str, state_file: PathBuf) -> Result<Self> {
+        let mark = otr_proto::SO_MARK;
+        let rule_pref = otr_proto::POLICY_RULE_PREF;
+        let table = otr_proto::POLICY_TABLE;
+        otr_net::enable_gateway_redirect(iface, mark, rule_pref, table)
+            .with_context(|| format!("failed to redirect the VPS default gateway into {iface}"))?;
+        write_redirect_marker(&state_file)?;
+        log::info!(
+            "redirected the VPS default route into {iface}; marked QUIC traffic keeps using the physical uplink"
+        );
+        Ok(Self {
+            mark,
+            rule_pref,
+            table,
+            state_file,
+        })
+    }
+}
+
+impl Drop for GatewayRedirect {
+    fn drop(&mut self) {
+        match otr_net::disable_gateway_redirect(self.mark, self.rule_pref, self.table) {
+            Ok(()) => log::info!("restored the VPS default routing table"),
+            Err(err) => log::warn!("failed to restore the VPS default routing table: {err:#}"),
+        }
+        let _ = std::fs::remove_file(&self.state_file);
+    }
+}
+
+fn redirect_state_path(socket_path: &Path) -> PathBuf {
+    socket_path.with_file_name("redirect.state")
+}
+
+fn write_redirect_marker(path: &Path) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    std::fs::write(path, b"gateway-redirect active\n")
+        .with_context(|| format!("failed to write {}", path.display()))
+}
+
+/// Removes redirect rules left behind by a previous run that did not shut down
+/// cleanly, for example a crash under `panic = "abort"`.
+fn clear_stale_redirect(config: &ServerConfig) {
+    let state = redirect_state_path(&config.socket_path);
+    if state.exists() {
+        log::warn!("found leftover gateway redirect state; restoring the default route");
+        let _ = otr_net::disable_gateway_redirect(
+            otr_proto::SO_MARK,
+            otr_proto::POLICY_RULE_PREF,
+            otr_proto::POLICY_TABLE,
+        );
+        let _ = std::fs::remove_file(&state);
+    }
+}
+
 /// Runs the server until the process is asked to stop.
 pub async fn run(config: ServerConfig) -> Result<()> {
+    if config.redirect_gateway && !cfg!(target_os = "linux") {
+        return Err(anyhow!("redirect_gateway requires Linux"));
+    }
+    clear_stale_redirect(&config);
+
     let store = TokenStore::new(config.token_file.clone());
     let token = store.load_or_create()?;
     log::info!("join token ready at {}", store.path().display());
@@ -88,6 +159,17 @@ pub async fn run(config: ServerConfig) -> Result<()> {
     let server_cfg = server_config(&cert)?;
     let endpoint = build_endpoint(&config, server_cfg)?;
     log::info!("listening for exit nodes on {}", config.listen);
+
+    // Enable the default-gateway redirect only after the marked UDP socket is
+    // bound, so the server's own QUIC traffic can never loop through the tunnel.
+    let _redirect = if config.redirect_gateway {
+        Some(GatewayRedirect::enable(
+            &config.iface,
+            redirect_state_path(&config.socket_path),
+        )?)
+    } else {
+        None
+    };
 
     spawn_ipc(state.clone(), config.socket_path.clone());
     telemetry.set_state("listening");
@@ -237,13 +319,14 @@ fn build_endpoint(
 
     #[cfg(target_os = "linux")]
     {
+        let require_mark = config.redirect_gateway;
         match bind_marked_socket(addr, SO_MARK) {
             Ok(socket) => {
                 let runtime = quinn::default_runtime()
                     .ok_or_else(|| anyhow!("no async runtime available for the endpoint"))?;
                 match quinn::Endpoint::new(
                     quinn::EndpointConfig::default(),
-                    Some(server_cfg),
+                    Some(server_cfg.clone()),
                     socket,
                     runtime,
                 ) {
@@ -252,6 +335,11 @@ fn build_endpoint(
                         return Ok(endpoint);
                     }
                     Err(err) => {
+                        if require_mark {
+                            return Err(anyhow!(
+                                "cannot enable gateway redirection without a marked UDP socket: {err}"
+                            ));
+                        }
                         log::warn!(
                             "marked endpoint construction failed ({err}); retrying unmarked"
                         );
@@ -259,6 +347,11 @@ fn build_endpoint(
                 }
             }
             Err(err) => {
+                if require_mark {
+                    return Err(err).context(
+                        "cannot enable gateway redirection: failed to set SO_MARK on the UDP socket",
+                    );
+                }
                 log::warn!(
                     "could not set SO_MARK on the server socket ({err}); using default socket"
                 );

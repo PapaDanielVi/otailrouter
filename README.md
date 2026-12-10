@@ -91,7 +91,6 @@ otailrouter exit status --json
 Server: `server start`, `server token show`, `server token regenerate`,
 `server status`, `server install-service`, `server uninstall-service`,
 `server route-apply`.
-
 Exit: `exit start`, `exit status`, `exit leave`, `exit install-service`,
 `exit uninstall-service`, plus the one-shot `join`.
 
@@ -112,6 +111,36 @@ ip route add default dev otail0 table 200
 
 VPN servers on the VPS can then route their client subnets at `otail0` with
 ordinary `ip rule` / `ip route` rules.
+
+## VPS default-gateway redirect
+
+The tunnel only carries traffic you route into `otail0` yourself. To send every
+packet the VPS originates through the exit node, start the server with
+`--redirect-gateway` (or set `redirect_gateway = true` in the config):
+
+```
+otailrouter server start --redirect-gateway
+```
+
+On start the server installs two policy rules. Marked QUIC packets, meaning the
+server's own link to the exit node, keep using the physical uplink. Everything
+else follows a dedicated table whose only route points at `otail0`:
+
+```
+ip rule add fwmark 0x4f54 lookup main pref 100
+ip route replace default dev otail0 table 200
+ip rule add from all lookup 200 pref 200
+```
+
+The main routing table is never modified, so on SIGINT/SIGTERM the rules are
+removed and table 200 is flushed, restoring normal routing. A crash under
+`panic = "abort"` cannot run that cleanup, so a marker file in the run directory
+lets the next start restore the default route before it does anything else.
+
+This path needs Linux and `CAP_NET_ADMIN`. Once the default route points at the
+tunnel, inbound management access such as SSH can break, because replies to the
+outside world now leave through the exit node. Add a higher-priority `ip rule`
+for your management source, or manage the VPS out of band.
 
 ## Exit-node NAT
 

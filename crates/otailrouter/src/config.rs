@@ -31,6 +31,10 @@ pub struct ServerConfig {
     pub socket_path: PathBuf,
     /// Periodic telemetry log interval.
     pub telemetry_interval_secs: u64,
+    /// Route the VPS default gateway into the tunnel on start, restoring it on
+    /// shutdown. Requires Linux and `CAP_NET_ADMIN`.
+    #[serde(default)]
+    pub redirect_gateway: bool,
 }
 
 impl Default for ServerConfig {
@@ -45,6 +49,7 @@ impl Default for ServerConfig {
             token_file: PathBuf::from("/var/lib/otailrouter/token.json"),
             socket_path: PathBuf::from("/run/otailrouter/server.sock"),
             telemetry_interval_secs: 60,
+            redirect_gateway: false,
         }
     }
 }
