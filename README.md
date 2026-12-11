@@ -189,9 +189,9 @@ not a build system you have to use.
 `.github/workflows/ci.yml` runs formatting, clippy and the test matrix on Linux
 and macOS for every push and pull request. `.github/workflows/release.yml` builds
 tagged releases for Linux and macOS (`x86_64` and `aarch64`), attaches checksums
-and publishes a GitHub Release. `.github/workflows/docker.yml` builds a
-multi-arch image on GHCR, and Dependabot keeps Cargo and Actions dependencies
-current.
+and publishes a GitHub Release. `.github/workflows/docker.yml` builds and pushes
+a multi-arch image to GHCR on version tags and releases only, and Dependabot
+keeps Cargo and Actions dependencies current.
 
 ## Testing
 
