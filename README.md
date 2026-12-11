@@ -1,5 +1,8 @@
 # otailrouter
 
+[![CI](https://github.com/PapaDanielVi/otailrouter/actions/workflows/ci.yml/badge.svg)](https://github.com/PapaDanielVi/otailrouter/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A Rust CLI and daemon that tunnels raw Layer-3 IP packets from a VPS to a single
 exit node over TLS 1.3 / QUIC, then routes the traffic out through the exit
 node's WAN or Wi-Fi link.
