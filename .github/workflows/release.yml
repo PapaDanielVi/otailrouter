@@ -70,7 +70,7 @@ jobs:
           cp -r examples packaging "dist/${NAME}/"
           tar -C "dist/${NAME}" -czf "dist/${NAME}.tar.gz" "."
           rm -rf "dist/${NAME}"
-          (cd dist && shasum -a 256 "*.tar.gz" > "checksums-${{ matrix.target }}.txt" 2>/dev/null || sha256sum "*.tar.gz" > "checksums-${{ matrix.target }}.txt")
+          (cd dist && if command -v sha256sum >/dev/null 2>&1; then sha256sum ./*.tar.gz; else shasum -a 256 ./*.tar.gz; fi > "checksums-${{ matrix.target }}.txt")
           ls -lh dist/
 
       - name: Upload build artifacts

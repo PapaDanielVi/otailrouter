@@ -46,7 +46,9 @@ mod imp {
             ifr.ifr_ifru.ifru_flags = (libc::IFF_TUN | libc::IFF_NO_PI) as libc::c_short;
 
             // SAFETY: the descriptor and ifreq pointer are valid.
-            let rc = unsafe { libc::ioctl(owned.as_raw_fd(), TUNSETIFF, &mut ifr) };
+            // The `ioctl` request type differs between libc targets (c_ulong on
+            // gnu, i32 on musl), so cast the constant to the inferred width.
+            let rc = unsafe { libc::ioctl(owned.as_raw_fd(), TUNSETIFF as _, &mut ifr) };
             if rc < 0 {
                 return Err(io::Error::last_os_error());
             }
